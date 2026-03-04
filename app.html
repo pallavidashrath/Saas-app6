@@ -251,12 +251,78 @@
 
             <!-- Digest Route -->
             <section id="route-digest" class="route-view">
-                <div class="empty-state"
-                    style="max-width: var(--max-width-text); margin: 0 auto; margin-top: var(--space-5);">
-                    <div class="empty-state__icon">○</div>
-                    <h3 class="empty-state__title">Daily Digest</h3>
-                    <p class="empty-state__description">Your precision-matched daily summary will appear here. Feature
-                        coming soon.</p>
+                <div style="max-width: 720px; margin: 0 auto; padding-top: var(--space-5);">
+                    <!-- State: Generator -->
+                    <div id="digest-generator" class="card" style="text-align: center; margin-bottom: var(--space-5);">
+                        <h2 class="u-mb-2">Daily Digest Engine</h2>
+                        <p class="u-mb-4" style="opacity: 0.7;">Get your personalized 9AM job summary delivered as a
+                            clean, email-style report.</p>
+
+                        <div id="digest-action-area">
+                            <button id="generate-digest-btn" class="btn btn--primary btn--large"
+                                onclick="window.generateTodayDigest()">
+                                Generate Today's 9AM Digest (Simulated)
+                            </button>
+                            <p
+                                style="margin-top: var(--space-2); font-size: var(--text-xs); font-style: italic; opacity: 0.5;">
+                                Demo Mode: Daily 9AM trigger simulated manually.</p>
+                        </div>
+
+                        <div id="digest-meta-actions" class="u-hidden"
+                            style="display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-4);">
+                            <button class="btn btn--secondary btn--sm" onclick="window.copyDigestToClipboard()">Copy
+                                Digest to Clipboard</button>
+                            <button class="btn btn--secondary btn--sm" onclick="window.createEmailDraft()">Create Email
+                                Draft</button>
+                            <button class="btn btn--secondary btn--sm" onclick="window.clearDigestForDemo()"
+                                style="color: var(--color-accent); border-color: var(--color-accent);">Reset Today
+                                (Demo)</button>
+                        </div>
+                    </div>
+
+                    <!-- State: No Preferences Blocking -->
+                    <div id="digest-prefs-blocking" class="empty-state u-hidden">
+                        <div class="empty-state__icon">!</div>
+                        <h3 class="empty-state__title">Set preferences to generate a personalized digest.</h3>
+                        <p class="empty-state__description">We need your role keywords and experience level to match
+                            roles.</p>
+                        <a href="/settings" class="btn btn--secondary routing-link" data-route="/settings"
+                            style="margin-top: var(--space-3);">Update Settings</a>
+                    </div>
+
+                    <!-- State: No Matches -->
+                    <div id="digest-no-matches" class="empty-state u-hidden">
+                        <div class="empty-state__icon">○</div>
+                        <h3 class="empty-state__title">No matching roles today.</h3>
+                        <p class="empty-state__description">Check again tomorrow or adjust your preferences to increase
+                            matches.</p>
+                    </div>
+
+                    <!-- State: Digest Rendered (Email Style) -->
+                    <div id="digest-report-container" class="u-hidden">
+                        <div id="email-digest-card" class="card"
+                            style="background: white; border: 1px solid var(--color-border); padding: var(--space-5); box-shadow: 0 4px 20px rgba(0,0,0,0.05); border-radius: 8px;">
+                            <header
+                                style="border-bottom: 1px solid var(--color-border); padding-bottom: var(--space-4); margin-bottom: var(--space-4); text-align: center;">
+                                <h1
+                                    style="font-family: var(--font-serif); font-size: var(--text-2xl); color: var(--color-accent); margin: 0;">
+                                    Top 10 Jobs For You — 9AM Digest</h1>
+                                <p id="digest-date-display"
+                                    style="margin-top: var(--space-1); opacity: 0.6; font-size: var(--text-sm);">Today's
+                                    Date</p>
+                            </header>
+
+                            <div id="digest-job-list"
+                                style="display: flex; flex-direction: column; gap: var(--space-4);">
+                                <!-- Digest jobs here -->
+                            </div>
+
+                            <footer
+                                style="margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--color-border); text-align: center; font-size: var(--text-xs); opacity: 0.5;">
+                                <p>This digest was generated based on your preferences.</p>
+                            </footer>
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -451,6 +517,9 @@
                 if (viewId === 'route-saved') {
                     if (typeof renderPreferences === 'function') renderPreferences();
                     if (typeof renderSavedJobs === 'function') renderSavedJobs();
+                }
+                if (viewId === 'route-digest') {
+                    if (typeof renderDigest === 'function') renderDigest();
                 }
             }
 
@@ -795,6 +864,141 @@
                 }
             };
 
+            // ============================================
+            // DAILY DIGEST ENGINE
+            // ============================================
+
+            const digestDateDisplay = document.getElementById('digest-date-display');
+            const digestJobList = document.getElementById('digest-job-list');
+            const digestReportContainer = document.getElementById('digest-report-container');
+            const digestGenerator = document.getElementById('digest-generator');
+            const digestPrefsBlocking = document.getElementById('digest-prefs-blocking');
+            const digestNoMatches = document.getElementById('digest-no-matches');
+            const digestMetaActions = document.getElementById('digest-meta-actions');
+            const generateDigestBtn = document.getElementById('generate-digest-btn');
+
+            function getTodayKey() {
+                const now = new Date();
+                return `jobTrackerDigest_${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            }
+
+            window.renderDigest = function () {
+                const prefs = getPreferences();
+                const todayKey = getTodayKey();
+                const savedDigest = localStorage.getItem(todayKey);
+
+                // Reset UI states
+                if (digestPrefsBlocking) digestPrefsBlocking.classList.add('u-hidden');
+                if (digestNoMatches) digestNoMatches.classList.add('u-hidden');
+                if (digestReportContainer) digestReportContainer.classList.add('u-hidden');
+                if (digestMetaActions) digestMetaActions.classList.add('u-hidden');
+                if (generateDigestBtn) generateDigestBtn.classList.remove('u-hidden');
+
+                if (!prefs) {
+                    if (digestPrefsBlocking) digestPrefsBlocking.classList.remove('u-hidden');
+                    return;
+                }
+
+                if (savedDigest) {
+                    const digest = JSON.parse(savedDigest);
+                    displayDigest(digest);
+                }
+            };
+
+            window.generateTodayDigest = function () {
+                const prefs = getPreferences();
+                if (!prefs) return;
+
+                const allJobsWithScores = window.JOBS_DATA.map(job => ({
+                    ...job,
+                    _score: calculateMatchScore(job, prefs)
+                }));
+
+                const matchingJobs = allJobsWithScores.filter(j => j._score > 0);
+
+                if (matchingJobs.length === 0) {
+                    if (digestNoMatches) digestNoMatches.classList.remove('u-hidden');
+                    return;
+                }
+
+                // Sort: matchScore desc, then postedDaysAgo asc
+                matchingJobs.sort((a, b) => {
+                    if (b._score !== a._score) return b._score - a._score;
+                    return a.postedDaysAgo - b.postedDaysAgo;
+                });
+
+                const top10 = matchingJobs.slice(0, 10);
+                const todayKey = getTodayKey();
+                localStorage.setItem(todayKey, JSON.stringify(top10));
+
+                displayDigest(top10);
+            };
+
+            function displayDigest(jobs) {
+                const now = new Date();
+                const dateStr = now.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+                if (digestDateDisplay) digestDateDisplay.textContent = dateStr;
+
+                if (digestJobList) {
+                    digestJobList.innerHTML = jobs.map(job => `
+                        <div style="border: 1px solid var(--color-border); padding: var(--space-3); border-radius: 6px;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                                <div style="flex: 1;">
+                                    <h3 style="margin: 0; font-size: var(--text-lg); font-family: var(--font-serif);">${job.title}</h3>
+                                    <p style="margin: var(--space-1) 0; font-weight: 500; font-size: var(--text-sm);">${job.company}</p>
+                                    <p style="margin: 0; opacity: 0.7; font-size: var(--text-xs);">${job.location} • ${job.experience}</p>
+                                </div>
+                                <div style="text-align: right;">
+                                    <div style="font-size: var(--text-sm); font-weight: 700; color: ${getScoreColor(job._score)};">${job._score}% Match</div>
+                                    <a href="${job.applyUrl}" target="_blank" class="btn btn--primary btn--sm" style="margin-top: var(--space-2); display: inline-block;">Apply Now</a>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+
+                if (digestReportContainer) digestReportContainer.classList.remove('u-hidden');
+                if (digestMetaActions) digestMetaActions.classList.remove('u-hidden');
+                if (generateDigestBtn) generateDigestBtn.classList.add('u-hidden');
+            }
+
+            window.copyDigestToClipboard = function () {
+                const todayKey = getTodayKey();
+                const digest = JSON.parse(localStorage.getItem(todayKey));
+                if (!digest) return;
+
+                const text = digest.map((j, i) =>
+                    `${i + 1}. ${j.title} at ${j.company} (${j.location})\n` +
+                    `Match: ${j._score}% | Exp: ${j.experience}\n` +
+                    `Apply: ${j.applyUrl}\n`
+                ).join('\n---\n\n');
+
+                const summary = `My 9AM Job Digest - ${new Date().toLocaleDateString()}\n\n${text}\n\nGenerated by Job Notification Tracker`;
+
+                navigator.clipboard.writeText(summary).then(() => {
+                    alert('Digest copied to clipboard!');
+                });
+            };
+
+            window.createEmailDraft = function () {
+                const todayKey = getTodayKey();
+                const digest = JSON.parse(localStorage.getItem(todayKey));
+                if (!digest) return;
+
+                const subject = "My 9AM Job Digest";
+                const bodyStr = digest.map((j, i) =>
+                    `${j.title} at ${j.company}\nMatch: ${j._score}% | Apply: ${j.applyUrl}`
+                ).join('\n\n');
+
+                window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyStr)}`;
+            };
+
+            window.clearDigestForDemo = function () {
+                const todayKey = getTodayKey();
+                localStorage.removeItem(todayKey);
+                window.renderDigest();
+            };
+
             // Bind filters
             [filterSearch, filterLocation, filterMode, filterExp, filterSource, filterSort, toggleMatches].forEach(el => {
                 if (el) el.addEventListener('input', renderDashboard);
@@ -804,6 +1008,7 @@
             window.renderOverviewPreferences();
             renderDashboard();
             renderSavedJobs();
+            window.renderDigest();
 
         });
     </script>
